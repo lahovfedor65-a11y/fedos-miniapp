@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Lyakhov Fedor</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root{
+    --bg:#17181c; --card:#1e1f24; --accent:#2ea6ff; --text:#e8e8e8;
+    --muted:#8a8f98; --border:#2c2d33; --danger:#ff5f5f; --ok:#3ddc84;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; margin:0; padding:0}
+  html,body{height:100%; overflow-x:hidden}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+    background:var(--bg); color:var(--text); -webkit-font-smoothing:antialiased;
+    touch-action:manipulation; user-select:none; -webkit-user-select:none; overscroll-behavior:none;
+  }
+  .app{max-width:480px;margin:0 auto;padding:14px 12px calc(86px + env(safe-area-inset-bottom));position:relative;z-index:1}
+
+  /* ---------- карточки ---------- */
+  .card{
+    background:var(--card); border:1px solid var(--border); border-radius:16px;
+    padding:18px 18px 16px; margin-bottom:14px;
+    box-shadow:0 10px 30px rgba(0,0,0,.35);
+    opacity:0; transform:translateY(14px);
+    animation:rise .5s cubic-bezier(.2,.7,.3,1) forwards;
+  }
+  .card.d1{animation-delay:.04s}.card.d2{animation-delay:.16s}.card.d3{animation-delay:.28s}
+  @keyframes rise{to{opacity:1;transform:translateY(0)}}
+
+  .avatar{width:72px;height:72px;border-radius:50%;display:block;margin:0 auto 10px;
+    border:3px solid var(--accent); object-fit:cover; background:#0f1013}
+  .name{text-align:center;font-size:20px;font-weight:700;margin:0 0 2px}
+  .role{text-align:center;color:var(--accent);font-size:13px;font-weight:600;margin:0 0 10px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:13px}
+  .kv{display:flex;flex-direction:column;gap:2px}
+  .kv .lbl{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+  .kv .val{font-weight:600;font-size:14px;line-height:1.35}
+  .full{grid-column:1/-1;display:flex;flex-direction:column;gap:2px}
+
+  /* ---------- квиз: выдвижные панели ---------- */
+  .quiz-shell{position:relative;overflow:hidden;border-radius:16px;border:1px solid var(--border);background:var(--card);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  .quiz-track{position:relative;display:flex;transition:transform .45s cubic-bezier(.2,.7,.3,1);width:100%}
+  .quiz-step{flex:0 0 100%;width:100%;padding:20px 18px 18px;display:flex;flex-direction:column;min-height:250px;opacity:0;transform:translateX(30px)}
+  .quiz-step.on{opacity:1;transform:translateX(0);transition:opacity .3s,transform .3s}
+  .quiz-step.entering{opacity:0;transform:translateX(30px)}
+  .quiz-step.exiting{opacity:0;transform:translateX(-26px);transition:opacity .25s,transform .25s}
+
+  .step-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .dots{display:flex;gap:6px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--border)}
+  .dot.on{background:var(--accent);box-shadow:0 0 0 3px rgba(46,166,255,.26)}
+  .qnum{font-size:12px;color:var(--muted);font-weight:600;letter-spacing:.02em}
+  .qtext{font-size:17px;font-weight:700;margin:0 0 14px;line-height:1.35}
+
+  .opts{display:flex;flex-direction:column;gap:8px}
+  .opt{background:var(--bg);border:1px solid var(--border);border-radius:12px;
+    padding:12px 14px;font-size:14px;color:var(--text);text-align:left;
+    cursor:pointer;transition:.16s;font-family:inherit;width:100%}
+  .opt:active{transform:scale(.98)}
+  .opt.sel{border-color:var(--accent);background:rgba(46,166,255,.12)}
+  .opt.right{border-color:var(--ok);background:rgba(61,220,132,.12)}
+  .opt:disabled{cursor:default}
+
+  .feedback{font-size:13px;font-weight:600;margin-top:10px;min-height:18px;transition:opacity .2s}
+  .next-row{display:flex;gap:8px;margin-top:12px}
+  .btn{flex:1;border:1px solid var(--border);background:var(--card);color:var(--text);
+    border-radius:12px;padding:12px 0;font-size:14px;font-weight:600;cursor:pointer;
+    font-family:inherit;transition:.15s}
+  .btn:active{transform:scale(.97);background:var(--border)}
+  .btn.primary{border-color:var(--accent);color:var(--accent)}
+  .btn:disabled{opacity:.42;cursor:default}
+  .btn.ghost{background:transparent}
+
+  .result-box{margin-top:6px;text-align:center}
+  .result-box b{font-size:30px;color:var(--accent);display:block;margin:4px 0 2px}
+  .result-box span{font-size:13px;color:var(--muted)}
+  .bar{height:6px;border-radius:4px;background:var(--border);overflow:hidden;margin:10px 0 4px}
+  .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .5s ease}
+
+  /* ---------- игра ---------- */
+  .game-wrap{position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--border);background:#0b0c0f}
+  .game-head{display:flex;justify-content:space-between;align-items:center;padding:10px 12px 6px;font-size:12px;font-weight:600}
+  .game-head b{font-size:14px}
+  #gameCanvas{display:block;width:100%;height:auto;background:#0b0c0f;cursor:pointer}
+  .controls{display:flex;gap:8px;margin-top:10px}
+  .hint{text-align:center;color:var(--muted);font-size:11px;margin-top:6px;letter-spacing:.03em}
+  .hidden{display:none!important}
+  @media (prefers-color-scheme:light){
+    :root{--bg:#f2f3f5;--card:#ffffff;--text:#16171a;--muted:#7a8089;--border:#e3e5e8}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ======== карточка 1: визитка ======== -->
+  <section class="card d1">
+    <img class="avatar" id="avatarImg" src="https://i.pravatar.cc/150?u=fedos" alt="avatar">
+    <p class="name">Lyakhov Fedor</p>
+    <p class="role">Crypto investor</p>
+    <div class="grid">
+      <div class="kv"><span class="lbl">Возраст</span><span class="val">16</span></div>
+      <div class="kv"><span class="lbl">Никнейм</span><span class="val">@fedos_durov</span></div>
+      <div class="kv"><span class="lbl">Должность</span><span class="val">Crypto investor</span></div>
+      <div class="kv full"><span class="lbl">Работа</span><span class="val">Мониторинг рынка НФТ · Telegram</span></div>
+      <div class="kv full"><span class="lbl">Комьюнити</span><span class="val">Мониторинг и анализ крипторынка НФТ · Telegram</span></div>
+      <div class="kv full"><span class="lbl">Местоположение</span><span class="val">Novosibirsk</span></div>
+    </div>
+  </section>
+
+  <!-- ======== карточка 2: квиз ======== -->
+  <section class="card d2">
+    <div class="quiz-shell">
+      <div class="quiz-track" id="quizTrack">
+
+        <!-- шаг 0: приветствие -->
+        <div class="quiz-step" id="step0">
+          <div class="step-head">
+            <span class="qnum">0 / 5</span>
+            <div class="dots" id="dots0"></div>
+          </div>
+          <p class="qtext">Знаешь меня?</p>
+          <p style="font-size:13px;color:var(--muted);line-height:1.45">5 вопросов о том, чем я занимаюсь. Один вариант — правильный.</p>
+          <div class="next-row" style="margin-top:auto">
+            <button class="btn primary" id="quizStart">Начать</button>
+          </div>
+        </div>
+
+        <!-- шаги 1..5: вопросы -->
+        <div class="quiz-step" id="step1"><div class="step-head"><span class="qnum">1 / 5</span><div class="dots" id="dots1"></div></div><p class="qtext" id="q1"></p><div class="opts" id="o1"></div><div class="feedback" id="f1"></div><div class="next-row"><button class="btn ghost" id="n1">Дальше</button></div></div>
+        <div class="quiz-step" id="step2"><div class="step-head"><span class="qnum">2 / 5</span><div class="dots" id="dots2"></div></div><p class="qtext" id="q2"></p><div class="opts" id="o2"></div><div class="feedback" id="f2"></div><div class="next-row"><button class="btn ghost" id="n2">Дальше</button></div></div>
+        <div class="quiz-step" id="step3"><div class="step-head"><span class="qnum">3 / 5</span><div class="dots" id="dots3"></div></div><p class="qtext" id="q3"></p><div class="opts" id="o3"></div><div class="feedback" id="f3"></div><div class="next-row"><button class="btn ghost" id="n3">Дальше</button></div></div>
+        <div class="quiz-step" id="step4"><div class="step-head"><span class="qnum">4 / 5</span><div class="dots" id="dots4"></div></div><p class="qtext" id="q4"></p><div class="opts" id="o4"></div><div class="feedback" id="f4"></div><div class="next-row"><button class="btn ghost" id="n4">Дальше</button></div></div>
+        <div class="quiz-step" id="step5"><div class="step-head"><span class="qnum">5 / 5</span><div class="dots" id="dots5"></div></div><p class="qtext" id="q5"></p><div class="opts" id="o5"></div><div class="feedback" id="f5"></div><div class="next-row"><button class="btn ghost" id="n5">Результат</button></div></div>
+
+        <!-- шаг 6: результат -->
+        <div class="quiz-step" id="step6">
+          <div class="step-head"><span class="qnum">Итог</span><div class="dots" id="dots6"></div></div>
+          <p class="qtext" id="resTitle">—</p>
+          <div class="result-box">
+            <b id="resScore">0 / 5</b>
+            <span id="resMsg">—</span>
+            <div class="bar"><i id="resBar"></i></div>
+          </div>
+          <div class="next-row" style="margin-top:auto">
+            <button class="btn" id="quizAgain">Пройти ещё раз</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ======== карточка 3: игра с персонажем из спрайт-листа ======== -->
+  <section class="card d3">
+    <div class="game-wrap">
+      <div class="game-head"><span>Прыжок</span><b id="scoreHead">0</b></div>
+      <canvas id="gameCanvas" width="440" height="240"></canvas>
+    </div>
+    <div class="controls">
+      <button class="btn primary" id="startBtn">Старт</button>
+      <button class="btn" id="jumpBtn">Прыжок</button>
+    </div>
+    <p class="hint">пробел / тап — прыжок · самолётики — белые</p>
+  </section>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- Telegram Web App ---------- */
+  if (window.Telegram && Telegram.WebApp){
+    Telegram.WebApp.ready();
+    Telegram.WebApp.MainButton.setText("Написать @fedos_durov");
+    Telegram.WebApp.MainButton.onClick(function(){
+      try{ Telegram.WebApp.openTelegramLink("https://t.me/fedos_durov"); }
+      catch(e){ window.open("https://t.me/fedos_durov","_blank"); }
+    });
+    Telegram.WebApp.MainButton.show();
+    var s = document.documentElement.style;
+    s.setProperty("--bg", Telegram.WebApp.themeParams.bg_color || "#17181c");
+    s.setProperty("--card", Telegram.WebApp.themeParams.secondary_bg_color || "#1e1f24");
+    s.setProperty("--text", Telegram.WebApp.themeParams.text_color || "#e8e8e8");
+    s.setProperty("--muted", Telegram.WebApp.themeParams.hint_color || "#8a8f98");
+    s.setProperty("--accent", Telegram.WebApp.themeParams.button_color || "#2ea6ff");
+    s.setProperty("--border", Telegram.WebApp.themeParams.bg_color || "#2c2d33");
+  }
+
+  /* ================= КВИЗ ================= */
+  var QUIZ = [
+    { q:"Чем я занимаюсь?", o:["Разработка игр","Мониторинг и анализ рынка НФТ","Дизайн стикеров","Стримы по Dota 2"], a:1 },
+    { q:"Где я веду активность?", o:["YouTube","Telegram","VK","TikTok"], a:1 },
+    { q:"Что я отслеживаю на рынке?", o:["Курсы валют","НФТ","Акции нефтяных компаний","Крипто-кошельки чиновников"], a:1 },
+    { q:"Сколько мне лет?", o:["14","16","19","22"], a:1 },
+    { q:"Где я нахожусь?", o:["Москва","Казань","Novosibirsk","Сочи"], a:2 }
+  ];
+
+  var track = document.getElementById("quizTrack");
+  var cur = 0, score = 0, answered = false;
+
+  function makeDots(containerId, total){
+    var c = document.getElementById(containerId);
+    if (!c) return;
+    c.innerHTML = "";
+    for (var i=0;i<total;i++){
+      var d=document.createElement("span"); d.className="dot"; c.appendChild(d);
+    }
+  }
+  makeDots("dots0", 5);
+  makeDots("dots6", 5);
+  for (var qi=1;qi<=5;qi++) makeDots("dots"+qi, 5);
+
+  for (var qi2=0;qi2<QUIZ.length;qi2++){
+    (function(idx){
+      var q = QUIZ[idx];
+      document.getElementById("q"+(idx+1)).textContent = q.q;
+      var box = document.getElementById("o"+(idx+1));
+      box.innerHTML = "";
+      for (var j=0;j<q.o.length;j++){
+        (function(j2){
+          var b=document.createElement("button");
+          b.className="opt";
+          b.textContent = q.o[j2];
+          b.addEventListener("click", function(){ pick(idx, j2, b); });
+          box.appendChild(b);
+        })(j);
+      }
+    })(qi2);
+  }
+
+  function goTo(n){
+    var oldEl = document.getElementById("step"+cur);
+    var newEl = document.getElementById("step"+n);
+    if (oldEl) { oldEl.classList.remove("on"); oldEl.classList.add("exiting"); }
+    newEl.classList.add("entering");
+    void track.offsetWidth;
+    track.style.transform = "translateX(-"+(n*100)+"%)";
+    newEl.classList.remove("entering");
+    newEl.classList.add("on");
+    if (oldEl) oldEl.classList.remove("exiting");
+    cur = n;
+    for (var k=0;k<5;k++){
+      var d0 = document.querySelector("#dots"+n+" .dot:nth-child("+(k+1)+")");
+      if (d0) d0.className = k<=n && n<5 ? "dot on" : "dot";
+    }
+  }
+
+  function pick(qIdx, optIdx, btnEl){
+    if (answered) return;
+    answered = true;
+    var q = QUIZ[qIdx];
+    var box = document.getElementById("o"+(qIdx+1));
+    var btns = box.children;
+    for (var i=0;i<btns.length;i++){
+      btns[i].disabled = true;
+      if (i===q.a) btns[i].classList.add("right");
+      if (i===optIdx && i!==q.a) btns[i].classList.add("wrong");
+    }
+    if (optIdx===q.a){ score++; document.getElementById("f"+(qIdx+1)).textContent = "Верно"; }
+    else { document.getElementById("f"+(qIdx+1)).textContent = "Нет — " + q.o[q.a]; }
+    var nb = document.getElementById("n"+(qIdx+1));
+    nb.textContent = qIdx===QUIZ.length-1 ? "Результат" : "Дальше";
+    nb.disabled = false;
+  }
+
+  for (var bi=1;bi<=5;bi++){
+    (function(i){
+      document.getElementById("n"+i).addEventListener("click", function(){
+        if (!answered) return;
+        if (i===5){ showResult(); }
+        else { answered=false; document.getElementById("n"+i).disabled=true; goTo(i+1); }
+      });
+    })(bi);
+  }
+
+  document.getElementById("quizStart").addEventListener("click", function(){
+    score=0; answered=false; goTo(1);
+  });
+
+  function showResult(){
+    var total = QUIZ.length;
+    document.getElementById("resScore").textContent = score + " / " + total;
+    document.getElementById("resBar").style.width = Math.round(score/total*100)+"%";
+    var el = document.getElementById("resMsg");
+    if (score===total) { document.getElementById("resTitle").textContent="Всё верно"; el.textContent="Ты знаешь меня отлично"; }
+    else if (score>=3) { document.getElementById("resTitle").textContent="Неплохо"; el.textContent="Почти всё — загляни в визитку"; }
+    else { document.getElementById("resTitle").textContent="Мимо"; el.textContent="Самое время перечитать визитку"; }
+    goTo(6);
+  }
+
+  document.getElementById("quizAgain").addEventListener("click", function(){
+    score=0; answered=false;
+    for (var i=1;i<=5;i++){
+      var box=document.getElementById("o"+i);
+      for (var j=0;j<box.children.length;j++){ box.children[j].disabled=false; box.children[j].classList.remove("sel","right","wrong"); }
+      document.getElementById("f"+i).textContent="";
+      var nb=document.getElementById("n"+i); nb.textContent="Дальше"; nb.disabled=true;
+    }
+    goTo(0);
+  });
+
+  /* ================= ИГРА: персонаж из спрайт-листа ======== */
+  var cv = document.getElementById("gameCanvas");
+  var ctx = cv.getContext("2d");
+  var W = cv.width, H = cv.height;
+  var GROUND_Y = H - 46, GRAV = 0.52, JUMP_V = -11.5, BASE_SPEED = 4.6;
+
+  // Спрайт-лист персонажа (заглушка до твоего файла).
+  // Размер атласа: 128x128, кадр: 32x48.
+  // Кадры: бег (3 кадра слева направо), прыжок, стойка.
+  var PLAYER_IMG_SRC = "data:image/svg+xml;base64," + btoa(`
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<rect width="128" height="128" fill="#0b0c0f"/>
+<g fill="#8b4513">
+<rect x="0" y="0" width="32" height="48" fill="#8b4513"/>
+<rect x="32" y="0" width="32" height="48" fill="#8b4513"/>
+<rect x="64" y="0" width="32" height="48" fill="#8b4513"/>
+<rect x="96" y="0" width="32" height="48" fill="#8b4513"/>
+<rect x="0" y="48" width="32" height="48" fill="#8b4513"/>
+</g>
+<g fill="#fff">
+<rect x="4" y="10" width="24" height="12" fill="#fff"/>
+<rect x="10" y="22" width="12" height="16" fill="#fff"/>
+<rect x="16" y="10" width="24" height="12" fill="#fff"/>
+<rect x="22" y="22" width="12" height="16" fill="#fff"/>
+<rect x="28" y="10" width="24" height="12" fill="#fff"/>
+<rect x="34" y="22" width="12" height="16" fill="#fff"/>
+<rect x="68" y="10" width="24" height="12" fill="#fff"/>
+<rect x="74" y="22" width="12" height="16" fill="#fff"/>
+<rect x="100" y="10" width="24" height="12" fill="#fff"/>
+<rect x="106" y="22" width="12" height="16" fill="#fff"/>
+<rect x="10" y="56" width="12" height="16" fill="#fff"/>
+<rect x="16" y="68" width="12" height="16" fill="#fff"/>
+</svg>`);
+
+  var playerImg = new Image();
+  playerImg.src = PLAYER_IMG_SRC;
+
+  var game = { running:false, over:false, started:false, t:0, score:0, speed:BASE_SPEED, obs:[], frameIdx:0, frameTick:0 };
+
+  function drawPaperPlane(x, y, s, rot){
+    ctx.save(); ctx.translate(x,y); ctx.rotate(rot);
+    ctx.fillStyle="#fff"; ctx.globalAlpha=0.92;
+    ctx.beginPath();
+    ctx.moveTo(0,0); ctx.lineTo(s,-s*0.28); ctx.lineTo(s*0.16,-s*0.12);
+    ctx.lineTo(s*0.5,-s*0.62); ctx.lineTo(s*0.06,-s*0.5); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0,0); ctx.lineTo(-s*0.34,-s*0.16); ctx.lineTo(-s*0.12,s*0.06); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawPlayer(){
+    var p = { x:70, y:GROUND_Y, w:34, h:46, frames:{run:[0,1,2], jump:3, idle:4, frameW:32, frameH:48} };
+    var g = game;
+    var frameId = p.frames.idle;
+    if (!g.onGround){ frameId = p.frames.jump; }
+    else if (g.speed > BASE_SPEED){ frameId = p.frames.run[g.frameIdx]; }
+    var sx = p.frames.run[frameId] * 32;
+    var sy = (frameId===3 ? 0 : (frameId===4 ? 48 : 0));
+    ctx.drawImage(playerImg, sx, sy, 32, 48, p.x, p.y, p.w, p.h);
+  }
+
+  function reset(){
+    game.running=true; game.over=false; game.started=true;
+    game.t=0; game.score=0; game.speed=BASE_SPEED; game.obs=[]; game.frameIdx=0; game.frameTick=0;
+    document.getElementById("scoreHead").textContent="0";
+  }
+  function spawn(){
+    game.obs.push({ x:W+20, y:GROUND_Y-18-Math.random()*34, s:22+Math.random()*10, rot:Math.random()*0.18-0.09, w:30 });
+  }
+  function update(){
+    if(!game.running) return;
+    game.t++;
+    game.speed = BASE_SPEED + Math.min(2.6, game.t/900);
+    // гравитация
+    if (game.y >= GROUND_Y){ game.y=GROUND_Y; game.vy=0; game.onGround=true; }
+    else { game.vy += GRAV; game.y += game.vy; if (game.y > GROUND_Y){ game.y=GROUND_Y; game.vy=0; game.onGround=true; } }
+    // спавн препятствий
+    if (game.t % Math.floor(70+Math.random()*55)===0) spawn();
+    // движение препятствий
+    for (var i=game.obs.length-1;i>=0;i--){
+      var o=game.obs[i];
+      o.x -= game.speed; o.rot += 0.012;
+      // коллизия
+      if (o.x < 70 + 34 && o.x + o.w > 70 &&
+          GROUND_Y-26 < game.y + 46 && GROUND_Y-26+26 > game.y){ gameOver(); return; }
+      if (o.x+o.w < -40) game.obs.splice(i,1);
+    }
+    // анимация бега
+    if (game.onGround && game.speed > BASE_SPEED){
+      game.frameTick++; if (game.frameTick>=6){ game.frameTick=0; game.frameIdx=(game.frameIdx+1)%3; }
+    }
+    // счёт
+    game.score = Math.floor(game.t/10);
+    document.getElementById("scoreHead").textContent = game.score;
+  }
+  function gameOver(){ game.running=false; game.over=true; }
+
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle="#121318"; ctx.fillRect(0,GROUND_Y,W,H-GROUND_Y);
+    ctx.strokeStyle="#2c2d33"; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(0,GROUND_Y); ctx.lineTo(W,GROUND_Y); ctx.stroke();
+    for (var i=0;i<game.obs.length;i++) drawPaperPlane(game.obs[i].x, game.obs[i].y, game.obs[i].s, game.obs[i].rot);
+    drawPlayer();
+    if (game.over){
+      ctx.fillStyle="rgba(0,0,0,.62)"; ctx.fillRect(0,0,W,H);
+      ctx.fillStyle="#ff5f5f"; ctx.font="bold 22px -apple-system,Segoe UI,Arial"; ctx.textAlign="center";
+      ctx.fillText("Разбился",W/2,H/2-14);
+      ctx.fillStyle="#e8e8e8"; ctx.font="14px -apple-system,Segoe UI,Arial";
+      ctx.fillText("счёт: "+game.score,W/2,H/2+14);
+    }
+    else if (!game.started){
+      ctx.fillStyle="rgba(0,0,0,.46)"; ctx.fillRect(0,0,W,H);
+      ctx.fillStyle="#fff"; ctx.font="bold 17px -apple-system,Segoe UI,Arial"; ctx.textAlign="center";
+      ctx.fillText("Прыгай через самолётики",W/2,H/2-6);
+      ctx.fillStyle="#8a8f98"; ctx.font="12px -apple-system,Segoe UI,Arial";
+      ctx.fillText("пробел / тап",W/2,H/2+14);
+    }
+  }
+  function loop(){ update(); draw(); requestAnimationFrame(loop); }
+
+  function doJump(){
+    if(!game.running) return;
+    if (game.onGround){ game.vy=JUMP_V; game.y=GROUND_Y-0.1; game.onGround=false; }
+  }
+
+  document.getElementById("startBtn").addEventListener("click", reset);
+  document.getElementById("jumpBtn").addEventListener("click", function(){
+    if (game.running) doJump(); else reset();
+  });
+  document.addEventListener("keydown", function(e){
+    if (e.code==="Space"){ e.preventDefault(); doJump(); }
+  });
+  cv.addEventListener("touchstart", function(e){
+    e.preventDefault();
+    if (game.running) doJump(); else reset();
+  }, {passive:false});
+  cv.addEventListener("mousedown", function(e){
+    e.preventDefault();
+    if (game.running) doJump(); else reset();
+  });
+
+  // старт
+  goTo(0);
+  loop();
+})();
+</script>
+</body>
+</html>
